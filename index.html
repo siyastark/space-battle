@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>نبرد فضایی</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #060913;
+      font-family: Tahoma, "Vazirmatn", sans-serif;
+      color: #f8fafc;
+      touch-action: none;
+    }
+    #gameCanvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+    }
+    .hud {
+      position: fixed;
+      top: 12px;
+      left: 12px;
+      right: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      pointer-events: none;
+      z-index: 5;
+      gap: 8px;
+    }
+    .pill {
+      background: rgba(15, 23, 42, 0.72);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      backdrop-filter: blur(6px);
+      padding: 7px 12px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .lives {
+      color: #fb7185;
+      letter-spacing: 1px;
+    }
+    .overlay {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(4, 7, 15, 0.78);
+      backdrop-filter: blur(6px);
+      z-index: 10;
+      padding: 20px;
+    }
+    .card {
+      width: 100%;
+      max-width: 380px;
+      background: linear-gradient(180deg, rgba(15, 23, 42, 0.96), rgba(9, 13, 28, 0.98));
+      border: 1px solid rgba(56, 189, 248, 0.4);
+      border-radius: 20px;
+      padding: 24px 20px;
+      text-align: center;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
+    }
+    h1 {
+      margin: 0 0 8px;
+      font-size: 26px;
+      color: #38bdf8;
+    }
+    p {
+      margin: 0 0 18px;
+      font-size: 14px;
+      color: #cbd5e1;
+      line-height: 1.7;
+    }
+    .scores {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-bottom: 18px;
+    }
+    .score-box {
+      background: rgba(30, 41, 59, 0.65);
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      border-radius: 14px;
+      padding: 12px 8px;
+    }
+    .score-box span {
+      display: block;
+      font-size: 12px;
+      color: #94a3b8;
+      margin-bottom: 4px;
+    }
+    .score-box strong {
+      font-size: 20px;
+      color: #f8fafc;
+    }
+    button.btn {
+      width: 100%;
+      border: none;
+      border-radius: 14px;
+      padding: 14px;
+      font-size: 16px;
+      font-weight: 700;
+      font-family: inherit;
+      cursor: pointer;
+      background: linear-gradient(90deg, #0284c7, #38bdf8);
+      color: #04101e;
+    }
+    .hidden {
+      display: none !important;
+    }
+  </style>
+</head>
+<body>
+  <div class="hud">
+    <div class="pill lives" id="livesHud">♥♥♥♥♥</div>
+    <div class="pill">امتیاز: <span id="scoreHud">0</span></div>
+    <div class="pill">بهترین: <span id="bestHud">0</span></div>
+  </div>
+
+  <canvas id="gameCanvas"></canvas>
+
+  <div class="overlay" id="startOverlay">
+    <div class="card">
+      <h1>نبرد فضایی</h1>
+      <p>
+        برای حرکت جت به چپ و راست، سمت چپ یا راست صفحه را لمس کن.<br />
+        ۵ جان اولیه داری؛ آیتم‌های <b>+جان</b> و <b>سپر</b> را بقاپ!
+      </p>
+      <div class="scores">
+        <div class="score-box">
+          <span>بهترین امتیاز</span>
+          <strong id="startBest">0</strong>
+        </div>
+        <div class="score-box">
+          <span>جان اولیه</span>
+          <strong>۵</strong>
+        </div>
+      </div>
+      <button class="btn" id="startBtn">شروع بازی</button>
+    </div>
+  </div>
+
+  <div class="overlay hidden" id="gameOverOverlay">
+    <div class="card">
+      <h1>سوختی!</h1>
+      <p>مأموریت این دور تمام شد. دوباره وارد نبرد شو.</p>
+      <div class="scores">
+        <div class="score-box">
+          <span>امتیاز فعلی</span>
+          <strong id="finalScore">0</strong>
+        </div>
+        <div class="score-box">
+          <span>بهترین امتیاز</span>
+          <strong id="finalBest">0</strong>
+        </div>
+      </div>
+      <button class="btn" id="restartBtn">بازی مجدد</button>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById("gameCanvas");
+    const ctx = canvas.getContext("2d");
+
+    const livesHud = document.getElementById("livesHud");
+    const scoreHud = document.getElementById("scoreHud");
+    const bestHud = document.getElementById("bestHud");
+    const startBest = document.getElementById("startBest");
+    const finalScore = document.getElementById("finalScore");
+    const finalBest = document.getElementById("finalBest");
+    const startOverlay = document.getElementById("startOverlay");
+    const gameOverOverlay = document.getElementById("gameOverOverlay");
+
+    const STORAGE_KEY = "space_battle_best_score_v1";
+    const MAX_LIVES = 5;
+
+    let width = 0, height = 0, dpr = 1;
+    function resize() {
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      width = window.innerWidth;
+      height = window.innerHeight;
+      canvas.width = Math.floor(width * dpr);
+      canvas.height = Math.floor(height * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      if (player) {
+        player.y = height - 82;
+        player.x = Math.max(player.radius + 8, Math.min(width - player.radius - 8, player.x));
+      }
+    }
+
+    let bestScore = Number(localStorage.getItem(STORAGE_KEY) || 0);
+    let score = 0;
+    let lives = MAX_LIVES;
+    let running = false;
+    let moveDir = 0; // -1 left, 1 right, 0 none
+    let keys = { left: false, right: false };
+    let shake = 0;
+    let lastTime = 0;
+    let fireTimer = 0;
+    let enemyTimer = 0;
+    let powerupTimer = 0;
+
+    const player = {
+      x: 200,
+      y: 500,
+      radius: 22,
+      speed: 370,
+      shield: 0,
+      invuln: 0
+    };
+
+    const stars = Array.from({ length: 65 }, () => ({
+      x: Math.random() * 1000,
+      y: Math.random() * 1000,
+      r: Math.random() * 1.8 + 0.5,
+      s: Math.random() * 90 + 35
+    }));
+
+    let bullets = [];
+    let enemies = [];
+    let powerups = [];
+    let particles = [];
+
+    function syncHud() {
+      livesHud.textContent = "♥".repeat(lives) + "♡".repeat(Math.max(0, MAX_LIVES - lives));
+      scoreHud.textContent = Math.floor(score);
+      bestHud.textContent = Math.floor(bestScore);
+      startBest.textContent = Math.floor(bestScore);
+    }
+
+    function resetGame() {
+      score = 0;
+      lives = MAX_LIVES;
+      bullets = [];
+      enemies = [];
+      powerups = [];
+      particles = [];
+      fireTimer = 0;
+      enemyTimer = 0;
+      powerupTimer = 4.5;
+      shake = 0;
+      player.x = width / 2;
+      player.y = height - 82;
+      player.shield = 0;
+      player.invuln = 0;
+      syncHud();
+    }
+
+    function startGame() {
+      resize();
+      resetGame();
+      running = true;
+      startOverlay.classList.add("hidden");
+      gameOverOverlay.classList.add("hidden");
+    }
+
+    function gameOver() {
+      running = false;
+      const finalVal = Math.floor(score);
+      if (finalVal > bestScore) {
+        bestScore = finalVal;
+        localStorage.setItem(STORAGE_KEY, String(bestScore));
+      }
+      finalScore.textContent = finalVal;
+      finalBest.textContent = Math.floor(bestScore);
+      syncHud();
+      gameOverOverlay.classList.remove("hidden");
+    }
+
+    function spawnParticles(x, y, color, count = 14) {
+      for (let i = 0; i < count; i++) {
+        const angle = Math.random() * Math.PI * 2;
+        const speed = Math.random() * 180 + 40;
+        particles.push({
+          x, y,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed,
+          life: Math.random() * 0.45 + 0.2,
+          color
+        });
+      }
+    }
+
+    function updatePointer(e) {
+      if (!e.touches || e.touches.length === 0) {
+        moveDir = 0;
+        return;
+      }
+      const touchX = e.touches[e.touches.length - 1].clientX;
+      moveDir = touchX < width / 2 ? -1 : 1;
+    }
+
+    canvas.addEventListener("touchstart", (e) => { e.preventDefault(); updatePointer(e); }, { passive: false });
+    canvas.addEventListener("touchmove", (e) => { e.preventDefault(); updatePointer(e); }, { passive: false });
+    canvas.addEventListener("touchend", (e) => { e.preventDefault(); updatePointer(e); }, { passive: false });
+    canvas.addEventListener("mousedown", (e) => { moveDir = e.clientX < width / 2 ? -1 : 1; });
+    window.addEventListener("mouseup", () => { moveDir = 0; });
+
+    window.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowLeft" || e.key === "a") keys.left = true;
+      if (e.key === "ArrowRight" || e.key === "d") keys.right = true;
+    });
+    window.addEventListener("keyup", (e) => {
+      if (e.key === "ArrowLeft" || e.key === "a") keys.left = false;
+      if (e.key === "ArrowRight" || e.key === "d") keys.right = false;
+    });
+
+    document.getElementById("startBtn").addEventListener("click", startGame);
+    document.getElementById("restartBtn").addEventListener("click", startGame);
+
+    function update(dt) {
+      for (const st of stars) {
+        st.y += st.s * dt * (running ? 1.5 : 0.6);
+        if (st.y > height) { st.y = -4; st.x = Math.random() * width; }
+      }
+
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.life -= dt;
+        if (p.life <= 0) particles.splice(i, 1);
+      }
+
+      if (!running) return;
+
+      let dir = moveDir;
+      if (keys.left) dir = -1;
+      if (keys.right) dir = 1;
+
+      player.x += dir * player.speed * dt;
+      player.x = Math.max(player.radius + 8, Math.min(width - player.radius - 8, player.x));
+
+      if (player.shield > 0) player.shield = Math.max(0, player.shield - dt);
+      if (player.invuln > 0) player.invuln = Math.max(0, player.invuln - dt);
+      if (shake > 0) shake = Math.max(0, shake - dt * 28);
+
+      fireTimer -= dt;
+      if (fireTimer <= 0) {
+        bullets.push({ x: player.x, y: player.y - 26, vy: -620 });
+        fireTimer = 0.22;
+      }
+
+      enemyTimer -= dt;
+      if (enemyTimer <= 0) {
+        const difficulty = Math.min(2.2, 1 + score / 250);
+        enemies.push({
+          x: Math.random() * (width - 56) + 28,
+          y: -30,
+          r: Math.random() * 10 + 18,
+          vy: (Math.random() * 90 + 125) * difficulty,
+          hp: score > 120 && Math.random() < 0.35 ? 2 : 1
+        });
+        enemyTimer = Math.max(0.32, 0.9 - score / 600);
+      }
+
+      powerupTimer -= dt;
+      if (powerupTimer <= 0) {
+        const type = lives < MAX_LIVES && Math.random() < 0.65 ? "life" : "shield";
+        powerups.push({
+          x: Math.random() * (width - 60) + 30,
+          y: -24,
+          r: 16,
+          vy: 130,
+          type
+        });
+        powerupTimer = Math.random() * 5 + 6;
+      }
+
+      for (let i = bullets.length - 1; i >= 0; i--) {
+        const b = bullets[i];
+        b.y += b.vy * dt;
+        if (b.y < -20) { bullets.splice(i, 1); continue; }
+
+        for (let j = enemies.length - 1; j >= 0; j--) {
+          const en = enemies[j];
+          if (Math.hypot(b.x - en.x, b.y - en.y) < en.r + 6) {
+            bullets.splice(i, 1);
+            en.hp -= 1;
+            if (en.hp <= 0) {
+              spawnParticles(en.x, en.y, "#f97316", 14);
+              enemies.splice(j, 1);
+              score += 10;
+              if (score > bestScore) bestScore = Math.floor(score);
+              syncHud();
+            } else {
+              spawnParticles(b.x, b.y, "#fde047", 5);
+            }
+            break;
+          }
+        }
+      }
+
+      for (let i = enemies.length - 1; i >= 0; i--) {
+        const en = enemies[i];
+        en.y += en.vy * dt;
+        if (en.y - en.r > height) { enemies.splice(i, 1); continue; }
+
+        if (Math.hypot(en.x - player.x, en.y - player.y) < en.r + player.radius - 3) {
+          enemies.splice(i, 1);
+          if (player.shield > 0) {
+            player.shield = 0;
+            spawnParticles(player.x, player.y, "#38bdf8", 18);
+          } else if (player.invuln <= 0) {
+            lives -= 1;
+            player.invuln = 1.1;
+            shake = 10;
+            spawnParticles(player.x, player.y, "#fb7185", 22);
+            syncHud();
+            if (lives <= 0) {
+              gameOver();
+              return;
+            }
+          }
+        }
+      }
+
+      for (let i = powerups.length - 1; i >= 0; i--) {
+        const p = powerups[i];
+        p.y += p.vy * dt;
+        if (p.y - p.r > height) { powerups.splice(i, 1); continue; }
+
+        if (Math.hypot(p.x - player.x, p.y - player.y) < p.r + player.radius + 4) {
+          if (p.type === "life") {
+            lives = Math.min(MAX_LIVES, lives + 1);
+            spawnParticles(p.
